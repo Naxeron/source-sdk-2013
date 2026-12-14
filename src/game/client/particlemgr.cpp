@@ -30,6 +30,7 @@
 #include "rtime.h"
 #endif
 #include "tier0/icommandline.h"
+#include "tf2bench_prof.h"
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -1551,6 +1552,8 @@ static void ProcessPSystem( ParticleSimListEntry_t& pSimListEntry )
 	FPExceptionEnabler enableExceptions;
 
 	CNewParticleEffect* pNewEffect = pSimListEntry.m_pNewParticleEffect;
+	const bool bProfilePart = g_bTf2benchTraceActive && g_bTf2benchTraceParticles;
+	uint64_t nProfStart = bProfilePart ? TF2Bench_NowNs() : 0;
 	bool updateBboxOnly = pSimListEntry.m_bBoundingBoxOnly;
 
 	// If this is a new effect, then update its bbox so it goes in the
@@ -1582,6 +1585,11 @@ static void ProcessPSystem( ParticleSimListEntry_t& pSimListEntry )
 	if ( pNewEffect->IsFinished() )
 	{
 		pNewEffect->SetRemoveFlag();
+	}
+
+	if ( bProfilePart )
+	{
+		TF2Bench_RecordParticleEffect( pNewEffect->GetEffectName(), TF2Bench_NowNs() - nProfStart, true );
 	}
 }
 
@@ -1845,7 +1853,16 @@ void CParticleMgr::UpdateNewEffects( float flTimeDelta )
 		pNewEffect = pNewEffect->m_pNext)
 	{
 		// this one can call into random entity code which may not be thread-safe
-		pNewEffect->Update( s_flThreadedPSystemTimeStep );
+		if ( g_bTf2benchTraceActive && g_bTf2benchTraceParticles )
+		{
+			uint64_t t0 = TF2Bench_NowNs();
+			pNewEffect->Update( s_flThreadedPSystemTimeStep );
+			TF2Bench_RecordParticleEffect( pNewEffect->GetEffectName(), TF2Bench_NowNs() - t0, false );
+		}
+		else
+		{
+			pNewEffect->Update( s_flThreadedPSystemTimeStep );
+		}
 		if ( nParticleStatsTriggerCount > 0 )
 		{
 			nParticleActiveParticlesCount += CountParticleSystemActiveParticles( pNewEffect );

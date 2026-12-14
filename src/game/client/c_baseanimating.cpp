@@ -60,6 +60,7 @@
 #include "c_baseobject.h"
 #include "tf_gamerules.h"
 #endif
+#include "tf2bench_prof.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -2795,6 +2796,8 @@ void C_BaseAnimating::ThreadedBoneSetup()
 
 bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, int boneMask, float currentTime )
 {
+	const model_t *_tbMdl = g_bTf2benchTraceActive ? GetModel() : NULL;
+	CTF2BenchSetupBonesScope _tbBones( g_bTf2benchTraceActive ? GetClassname() : NULL, _tbMdl ? modelinfo->GetModelName( _tbMdl ) : NULL );
 	VPROF_BUDGET( "C_BaseAnimating::SetupBones", VPROF_BUDGETGROUP_CLIENT_ANIMATION );
 
 	//=============================================================================
@@ -2922,6 +2925,10 @@ bool C_BaseAnimating::SetupBones( matrix3x4_t *pBoneToWorldOut, int nMaxBones, i
 
 		// Load the boneMask with the total of what was asked for last frame.
 		boneMask |= m_iPrevBoneMask;
+		if ( g_bTf2benchTraceActive )
+		{
+			TF2Bench_OnSetupBonesWork( (uint32_t)boneMask );
+		}
 
 		// Allow access to the bones we're setting up so we don't get asserts in here.
 		int oldReadableBones = m_BoneAccessor.GetReadableBones();
@@ -3185,6 +3192,8 @@ ConVar r_drawothermodels( "r_drawothermodels", "1", FCVAR_CHEAT, "0=Off, 1=Norma
 //-----------------------------------------------------------------------------
 int C_BaseAnimating::DrawModel( int flags )
 {
+	const model_t *_tbMdl = g_bTf2benchTraceActive ? GetModel() : NULL;
+	CTF2BenchDrawModelScope _tbDrawModel( g_bTf2benchTraceActive ? GetClassname() : NULL, _tbMdl ? modelinfo->GetModelName( _tbMdl ) : NULL );
 	VPROF_BUDGET( "C_BaseAnimating::DrawModel", VPROF_BUDGETGROUP_MODEL_RENDERING );
 	if ( !m_bReadyToDraw )
 		return 0;

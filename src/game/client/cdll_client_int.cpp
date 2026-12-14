@@ -87,6 +87,7 @@
 #include "ihudlcd.h"
 #include "toolframework_client.h"
 #include "hltvcamera.h"
+#include "tf2bench_prof.h"
 #if defined( REPLAY_ENABLED )
 #include "replay/replaycamera.h"
 #include "replay/replay_ragdoll.h"
@@ -1002,12 +1003,15 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	if (!Initializer::InitializeAllObjects())
 		return false;
 
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/ParticleMgr: Start" );
 	if (!ParticleMgr()->Init(MAX_TOTAL_PARTICLES, materials))
 		return false;
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/ParticleMgr: End" );
 
-
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/VGui_Startup: Start" );
 	if (!VGui_Startup( appSystemFactory ))
 		return false;
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/VGui_Startup: End" );
 
 	vgui::VGui_InitMatSysInterfacesList( "ClientDLL", &appSystemFactory, 1 );
 
@@ -1047,14 +1051,22 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 
 	modemanager->Init( );
 
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/ClientModeViewport: Start" );
 	g_pClientMode->InitViewport();
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/ClientModeViewport: End" );
 
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/gHUD: Start" );
 	gHUD.Init();
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/gHUD: End" );
 
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/ClientMode: Start" );
 	g_pClientMode->Init();
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/ClientMode: End" );
 
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/IGameSystems: Start" );
 	if ( !IGameSystem::InitAllSystems() )
 		return false;
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/IGameSystems: End" );
 
 	g_pClientMode->Enable();
 
@@ -1070,7 +1082,9 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 
 	input->Init_All();
 
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/VGuiGlobalPanels: Start" );
 	VGui_CreateGlobalPanels();
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init/VGuiGlobalPanels: End" );
 
 	InitSmokeFogOverlay();
 
@@ -1095,6 +1109,8 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	ClientWorldFactoryInit();
 
 	C_BaseAnimating::InitBoneSetupThreadPool();
+	TF2Bench_OnClientInit();
+	COM_TimestampedLog( "TF2BENCH_CLIENT: Init: End" );
 
 #if defined( WIN32 ) && !defined( _X360 )
 	// NVNT connect haptics sytem
@@ -1159,7 +1175,9 @@ bool CHLClient::ReplayPostInit()
 //-----------------------------------------------------------------------------
 void CHLClient::PostInit()
 {
+	COM_TimestampedLog( "TF2BENCH_CLIENT: PostInit/IGameSystems: Start" );
 	IGameSystem::PostInitAllSystems();
+	COM_TimestampedLog( "TF2BENCH_CLIENT: PostInit/IGameSystems: End" );
 
 #ifdef SIXENSE
 	// allow sixnese input to perform post-init operations
@@ -1200,6 +1218,7 @@ void CHLClient::PostInit()
 //-----------------------------------------------------------------------------
 void CHLClient::Shutdown( void )
 {
+	TF2Bench_OnClientShutdown();
     if (g_pAchievementsAndStatsInterface)
     {
         g_pAchievementsAndStatsInterface->ReleasePanel();
@@ -1531,8 +1550,10 @@ void CHLClient::View_Render( vrect_t *rect )
 	if ( rect->width == 0 || rect->height == 0 )
 		return;
 
+	TF2Bench_BeginViewRender();
 	view->Render( rect );
 	UpdatePerfStats();
+	TF2Bench_EndViewRender();
 }
 
 
@@ -1604,7 +1625,9 @@ void CHLClient::View_Fade( ScreenFade_t *pSF )
 //-----------------------------------------------------------------------------
 void CHLClient::LevelInitPreEntity( char const* pMapName )
 {
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPreEntity/ReloadPCFs: Start" );
 	ReloadParticleEffects();
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPreEntity/ReloadPCFs: End" );
 
 	// HACK: Bogus, but the logic is too complicated in the engine
 	if (g_bLevelInitialized)
@@ -1616,7 +1639,9 @@ void CHLClient::LevelInitPreEntity( char const* pMapName )
 	vieweffects->LevelInit();
 	
 	//Tony; loadup per-map manifests.
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPreEntity/MapPCFs: Start" );
 	ParseParticleEffectsMap( pMapName, true );
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPreEntity/MapPCFs: End" );
 	
 	// Tell mode manager that map is changing
 	modemanager->LevelInit( pMapName );
@@ -1630,14 +1655,18 @@ void CHLClient::LevelInitPreEntity( char const* pMapName )
 	tempents->LevelInit();
 	ResetToneMapping(1.0);
 
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPreEntity/IGameSystems: Start" );
 	IGameSystem::LevelInitPreEntityAllSystems(pMapName);
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPreEntity/IGameSystems: End" );
 
 #ifdef USES_ECON_ITEMS
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPreEntity/ItemSchema: Start" );
 	GameItemSchema_t *pItemSchema = ItemSystem()->GetItemSchema();
 	if ( pItemSchema )
 	{
 		pItemSchema->BInitFromDelayedBuffer();
 	}
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPreEntity/ItemSchema: End" );
 #endif // USES_ECON_ITEMS
 
 	ResetWindspeed();
@@ -1664,7 +1693,9 @@ void CHLClient::LevelInitPreEntity( char const* pMapName )
 	// Check low violence settings for this map
 	g_RagdollLVManager.SetLowViolence( pMapName );
 
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPreEntity/gHUD: Start" );
 	gHUD.LevelInit();
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPreEntity/gHUD: End" );
 
 #if defined( REPLAY_ENABLED )
 	// Initialize replay ragdoll recorder
@@ -1681,7 +1712,9 @@ void CHLClient::LevelInitPreEntity( char const* pMapName )
 //-----------------------------------------------------------------------------
 void CHLClient::LevelInitPostEntity( )
 {
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPostEntity/IGameSystems: Start" );
 	IGameSystem::LevelInitPostEntityAllSystems();
+	COM_TimestampedLog( "TF2BENCH_CLIENT: LevelInitPostEntity/IGameSystems: End" );
 	C_PhysPropClientside::RecreateAll();
 	internalCenterPrint->Clear();
 }
@@ -2011,7 +2044,17 @@ void SimulateEntities()
 		C_BaseEntity *pEnt;
 		while ( (pEnt = iterator.Next()) != NULL )
 		{
-			pEnt->Simulate();
+			if ( g_bTf2benchTraceActive && g_bTf2benchTraceEntities )
+			{
+				const char *pszCls = pEnt->GetClassname();
+				uint64_t t0 = TF2Bench_NowNs();
+				pEnt->Simulate();
+				TF2Bench_RecordEntityEvent( pszCls, TF2Bench_NowNs() - t0, TF2BENCH_ENT_SIMULATE );
+			}
+			else
+			{
+				pEnt->Simulate();
+			}
 		}
 	}
 }
@@ -2060,7 +2103,19 @@ void ProcessOnDataChangedEvents()
 
 		// Send the event.
 		IClientNetworkable *pNetworkable = pEvent->m_pEntity;
-		pNetworkable->OnDataChanged( pEvent->m_UpdateType );
+		if ( g_bTf2benchTraceActive && g_bTf2benchTraceEntities )
+		{
+			IClientUnknown *pUnk = pNetworkable ? pNetworkable->GetIClientUnknown() : NULL;
+			C_BaseEntity *pEnt = pUnk ? pUnk->GetBaseEntity() : NULL;
+			const char *pszCls = pEnt ? pEnt->GetClassname() : "(networkable)";
+			uint64_t t0 = TF2Bench_NowNs();
+			pNetworkable->OnDataChanged( pEvent->m_UpdateType );
+			TF2Bench_RecordEntityEvent( pszCls, TF2Bench_NowNs() - t0, TF2BENCH_ENT_DATACHANGED );
+		}
+		else
+		{
+			pNetworkable->OnDataChanged( pEvent->m_UpdateType );
+		}
 	}
 
 	g_DataChangedEvents.Purge();
@@ -2152,6 +2207,7 @@ void OnRenderStart()
 
 	// Interpolate server entities and move aiments.
 	{
+		CTF2BenchStageScope _tbInterp( TF2BENCH_STAGE_INTERP_ENTS );
 		PREDICTION_TRACKVALUECHANGESCOPE( "interpolation" );
 		C_BaseEntity::InterpolateServerEntities();
 	}
@@ -2181,17 +2237,26 @@ void OnRenderStart()
 	// This will place the player + the view models + all parent
 	// entities	at the correct abs position so that their attachment points
 	// are at the correct location
-	view->OnRenderStart();
+	{
+		CTF2BenchStageScope _tbViewOnRender( TF2BENCH_STAGE_VIEW_ONRENDER );
+		view->OnRenderStart();
 
-	RopeManager()->OnRenderStart();
+		RopeManager()->OnRenderStart();
+	}
 	
 	// This will place all entities in the correct position in world space and in the KD-tree
-	C_BaseAnimating::UpdateClientSideAnimations();
+	{
+		CTF2BenchStageScope _tbClientAnims( TF2BENCH_STAGE_CLIENT_ANIMS );
+		C_BaseAnimating::UpdateClientSideAnimations();
+	}
 
 	::partition->SuppressLists( PARTITION_ALL_CLIENT_EDICTS, false );
 
 	// Process OnDataChanged events.
-	ProcessOnDataChangedEvents();
+	{
+		CTF2BenchStageScope _tbDataChanged( TF2BENCH_STAGE_DATA_CHANGED );
+		ProcessOnDataChangedEvents();
+	}
 
 	// Reset the overlay alpha. Entities can change the state of this in their think functions.
 	g_SmokeFogOverlayAlpha = 0;	
@@ -2204,12 +2269,19 @@ void OnRenderStart()
 	g_pColorCorrectionMgr->ResetColorCorrectionWeights();
 
 	// Simulate all the entities.
-	SimulateEntities();
-	PhysicsSimulate();
-
-	C_BaseAnimating::ThreadedBoneSetup();
+	{
+		CTF2BenchStageScope _tbSim( TF2BENCH_STAGE_SIM_ENTS );
+		SimulateEntities();
+		PhysicsSimulate();
+	}
 
 	{
+		CTF2BenchStageScope _tbBones( TF2BENCH_STAGE_THREADED_BONES );
+		C_BaseAnimating::ThreadedBoneSetup();
+	}
+
+	{
+		CTF2BenchStageScope _tbTempEnts( TF2BENCH_STAGE_TEMPENTS );
 		VPROF_("Client TempEnts", 0, VPROF_BUDGETGROUP_CLIENT_SIM, false, BUDGETFLAG_CLIENT);
 		// This creates things like temp entities.
 		engine->FireEvents();
@@ -2227,6 +2299,7 @@ void OnRenderStart()
 	// Update particle effects (eventually, the effects should use Simulate() instead of having
 	// their own update system).
 	{
+		CTF2BenchStageScope _tbParticles( TF2BENCH_STAGE_PARTICLES_SIM );
 		// Enable FP exceptions here when FP_EXCEPTIONS_ENABLED is defined,
 		// to help track down bad math.
 		FPExceptionEnabler enableExceptions;
@@ -2236,22 +2309,25 @@ void OnRenderStart()
 
 	// Now that the view model's position is setup and aiments are marked dirty, update
 	// their positions so they're in the leaf system correctly.
-	C_BaseEntity::CalcAimEntPositions();
-
-	// For entities marked for recording, post bone messages to IToolSystems
-	if ( ToolsEnabled() )
 	{
-		C_BaseEntity::ToolRecordEntities();
-	}
+		CTF2BenchStageScope _tbAddVis( TF2BENCH_STAGE_ADD_VIS_ENTS );
+		C_BaseEntity::CalcAimEntPositions();
+
+		// For entities marked for recording, post bone messages to IToolSystems
+		if ( ToolsEnabled() )
+		{
+			C_BaseEntity::ToolRecordEntities();
+		}
 
 #if defined( REPLAY_ENABLED )
-	// This will record any ragdolls if Replay mode is enabled on the server
-	CReplayRagdollRecorder::Instance().Think();
-	CReplayRagdollCache::Instance().Think();
+		// This will record any ragdolls if Replay mode is enabled on the server
+		CReplayRagdollRecorder::Instance().Think();
+		CReplayRagdollCache::Instance().Think();
 #endif
 
-	// Finally, link all the entities into the leaf system right before rendering.
-	C_BaseEntity::AddVisibleEntities();
+		// Finally, link all the entities into the leaf system right before rendering.
+		C_BaseEntity::AddVisibleEntities();
+	}
 }
 
 
@@ -2279,9 +2355,11 @@ void CHLClient::FrameStageNotify( ClientFrameStage_t curStage )
 	case FRAME_RENDER_START:
 		{
 			VPROF( "CHLClient::FrameStageNotify FRAME_RENDER_START" );
+			TF2Bench_BeginRenderStart();
 
 			// Last thing before rendering, run simulation.
 			OnRenderStart();
+			TF2Bench_EndRenderStart();
 		}
 		break;
 		
@@ -2297,6 +2375,7 @@ void CHLClient::FrameStageNotify( ClientFrameStage_t curStage )
 	case FRAME_NET_UPDATE_START:
 		{
 			VPROF( "CHLClient::FrameStageNotify FRAME_NET_UPDATE_START" );
+			TF2Bench_BeginNetUpdate();
 			// disabled all recomputations while we update entities
 			C_BaseEntity::EnableAbsRecomputations( false );
 			C_BaseEntity::SetAbsQueriesValid( false );
@@ -2316,6 +2395,7 @@ void CHLClient::FrameStageNotify( ClientFrameStage_t curStage )
 			::partition->SuppressLists( PARTITION_ALL_CLIENT_EDICTS, false );
 
 			PREDICTION_ENDTRACKVALUE();
+			TF2Bench_EndNetUpdate();
 		}
 		break;
 	case FRAME_NET_UPDATE_POSTDATAUPDATE_START:
@@ -2501,6 +2581,7 @@ void CHLClient::OnDemoPlaybackStart( char const* pDemoBaseName )
 
 void CHLClient::OnDemoPlaybackStop()
 {
+	TF2Bench_OnDemoPlaybackStop();
 #ifdef DEMOPOLISH_ENABLED
 	if ( DemoPolish_GetController().m_bInit )
 	{

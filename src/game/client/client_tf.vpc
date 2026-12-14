@@ -41,6 +41,8 @@ $Project "Client (TF)"
 	$Folder	"Source Files"
 	{
 		$File	"$SRCDIR\game\shared\basecombatweapon_shared.h"
+		$File	"tf2bench_prof.cpp"
+		$File	"tf2bench_prof.h"
 		$File	"$SRCDIR\game\client\abuse_report.cpp"
 		$File	"$SRCDIR\game\client\abuse_report.h"
 		$File	"$SRCDIR\game\client\abuse_report_ui.cpp"

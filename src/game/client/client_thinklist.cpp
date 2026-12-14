@@ -7,6 +7,7 @@
 #include "cbase.h"
 
 #include "tier0/vprof.h"
+#include "tf2bench_prof.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -265,6 +266,7 @@ void CClientThinkList::AddEntityToFrameThinkList( ThinkEntry_t *pEntry, bool bAl
 //-----------------------------------------------------------------------------
 void CClientThinkList::PerformThinkFunctions()
 {
+	CTF2BenchStageScope _tbThinks( TF2BENCH_STAGE_CLIENT_THINKS );
 	VPROF_("Client Thinks", 1, VPROF_BUDGETGROUP_CLIENT_SIM, false, BUDGETFLAG_CLIENT);
 
 	int nMaxList = m_ThinkEntries.Count();
@@ -291,7 +293,18 @@ void CClientThinkList::PerformThinkFunctions()
 	int i;
 	for ( i = 0; i < nThinkCount; ++i )
 	{
-		PerformThinkFunction( ppThinkEntryList[i], gpGlobals->curtime );		
+		if ( g_bTf2benchTraceActive && g_bTf2benchTraceEntities )
+		{
+			C_BaseEntity *pEntity = ClientEntityList().GetBaseEntityFromHandle( ppThinkEntryList[i]->m_hEnt );
+			const char *pszCls = pEntity ? pEntity->GetClassname() : "(client_thinkable)";
+			uint64_t t0 = TF2Bench_NowNs();
+			PerformThinkFunction( ppThinkEntryList[i], gpGlobals->curtime );
+			TF2Bench_RecordEntityEvent( pszCls, TF2Bench_NowNs() - t0, TF2BENCH_ENT_THINK );
+		}
+		else
+		{
+			PerformThinkFunction( ppThinkEntryList[i], gpGlobals->curtime );
+		}
 	}
 
 	m_bInThinkLoop = false;

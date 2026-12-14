@@ -79,6 +79,7 @@
 
 // Projective textures
 #include "C_Env_Projected_Texture.h"
+#include "tf2bench_prof.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -1395,24 +1396,30 @@ void CViewRender::ViewDrawScene( bool bDrew3dSkybox, SkyboxVisibility_t nSkyboxV
 	// (e.g. once for a monitor scene and once for the main scene)
 	g_viewscene_refractUpdateFrame = gpGlobals->framecount - 1;
 
-	g_pClientShadowMgr->PreRender();
-
-	// Shadowed flashlights supported on ps_2_b and up...
-	if ( r_flashlightdepthtexture.GetBool() && (viewID == VIEW_MAIN) )
 	{
-		g_pClientShadowMgr->ComputeShadowDepthTextures( viewRender );
+		CTF2BenchStageScope _tbPre( TF2BENCH_STAGE_PRERENDER );
+		g_pClientShadowMgr->PreRender();
+
+		// Shadowed flashlights supported on ps_2_b and up...
+		if ( r_flashlightdepthtexture.GetBool() && (viewID == VIEW_MAIN) )
+		{
+			g_pClientShadowMgr->ComputeShadowDepthTextures( viewRender );
+		}
+
+		m_BaseDrawFlags = baseDrawFlags;
+
+		SetupCurrentView( viewRender.origin, viewRender.angles, viewID );
+
+		// Invoke pre-render methods
+		IGameSystem::PreRenderAllSystems();
 	}
-
-	m_BaseDrawFlags = baseDrawFlags;
-
-	SetupCurrentView( viewRender.origin, viewRender.angles, viewID );
-
-	// Invoke pre-render methods
-	IGameSystem::PreRenderAllSystems();
 
 	// Start view
 	unsigned int visFlags;
-	SetupVis( viewRender, visFlags, pCustomVisibility );
+	{
+		CTF2BenchStageScope _tbVis( TF2BENCH_STAGE_BUILD_WORLD );
+		SetupVis( viewRender, visFlags, pCustomVisibility );
+	}
 
 	if ( !bDrew3dSkybox && 
 		( nSkyboxVisible == SKYBOX_NOT_VISIBLE ) && ( visFlags & IVRenderView::VIEW_SETUP_VIS_EX_RETURN_FLAGS_USES_RADIAL_VIS ) )
@@ -1440,35 +1447,37 @@ void CViewRender::ViewDrawScene( bool bDrew3dSkybox, SkyboxVisibility_t nSkyboxV
 	// render->DrawMaskEntities()
 
 	// Here are the overlays...
-
-	CGlowOverlay::DrawOverlays( viewRender.m_bCacheFullSceneState );
-
-	// issue the pixel visibility tests
-	if ( IsMainView( CurrentViewID() ) )
 	{
-		PixelVisibility_EndCurrentView();
+		CTF2BenchStageScope _tbPost( TF2BENCH_STAGE_POST_SCENE );
+		CGlowOverlay::DrawOverlays( viewRender.m_bCacheFullSceneState );
+
+		// issue the pixel visibility tests
+		if ( IsMainView( CurrentViewID() ) )
+		{
+			PixelVisibility_EndCurrentView();
+		}
+
+		// Draw rain..
+		DrawPrecipitation();
+
+		// Make sure sound doesn't stutter
+		engine->Sound_ExtraUpdate();
+
+		// Debugging info goes over the top
+		CDebugViewRender::Draw3DDebuggingInfo( viewRender );
+
+		// Draw client side effects
+		// NOTE: These are not sorted against the rest of the frame
+		clienteffects->DrawEffects( gpGlobals->frametime );	
+
+		// Mark the frame as locked down for client fx additions
+		SetFXCreationAllowed( false );
+
+		// Invoke post-render methods
+		IGameSystem::PostRenderAllSystems();
+
+		FinishCurrentView();
 	}
-
-	// Draw rain..
-	DrawPrecipitation();
-
-	// Make sure sound doesn't stutter
-	engine->Sound_ExtraUpdate();
-
-	// Debugging info goes over the top
-	CDebugViewRender::Draw3DDebuggingInfo( viewRender );
-
-	// Draw client side effects
-	// NOTE: These are not sorted against the rest of the frame
-	clienteffects->DrawEffects( gpGlobals->frametime );	
-
-	// Mark the frame as locked down for client fx additions
-	SetFXCreationAllowed( false );
-
-	// Invoke post-render methods
-	IGameSystem::PostRenderAllSystems();
-
-	FinishCurrentView();
 
 	// Free shadow depth textures for use in future view
 	if ( r_flashlightdepthtexture.GetBool() )
@@ -2301,6 +2310,7 @@ void CViewRender::RenderView( const CViewSetup &viewRender, int nClearFlags, int
 
 	if ( whatToDraw & RENDERVIEW_DRAWHUD )
 	{
+		CTF2BenchStageScope _tbHud( TF2BENCH_STAGE_DRAW_HUD );
 		VPROF_BUDGET( "VGui_DrawHud", VPROF_BUDGETGROUP_OTHER_VGUI );
 		int viewWidth = viewRender.m_nUnscaledWidth;
 		int viewHeight = viewRender.m_nUnscaledHeight;
@@ -3498,6 +3508,7 @@ void CRendering3dView::UpdateRenderablesOpacity()
 void CRendering3dView::BuildWorldRenderLists( bool bDrawEntities, int iForceViewLeaf /* = -1 */, 
 	bool bUseCacheIfEnabled /* = true */, bool bShadowDepth /* = false */, float *pReflectionWaterHeight /*= NULL*/ )
 {
+	CTF2BenchStageScope _tbBuildWorld( TF2BENCH_STAGE_BUILD_WORLD );
 	VPROF_BUDGET( "BuildWorldRenderLists", VPROF_BUDGETGROUP_WORLD_RENDERING );
 
     // @MULTICORE (toml 8/18/2006): to address....
@@ -3594,6 +3605,7 @@ static inline void UpdateBrushModelLightmap( IClientRenderable *pEnt )
 
 void CRendering3dView::BuildRenderableRenderLists( int viewID )
 {
+	CTF2BenchStageScope _tbBuildRend( TF2BENCH_STAGE_BUILD_REND );
 	MDLCACHE_CRITICAL_SECTION();
 
 	if ( viewID != VIEW_SHADOW_DEPTH_TEXTURE )
@@ -3658,6 +3670,7 @@ void CRendering3dView::BuildRenderableRenderLists( int viewID )
 //-----------------------------------------------------------------------------
 void CRendering3dView::DrawWorld( float waterZAdjust )
 {
+	CTF2BenchStageScope _tbWorld( TF2BENCH_STAGE_DRAW_WORLD );
 	VPROF_INCREMENT_COUNTER( "RenderWorld", 1 );
 	VPROF_BUDGET( "DrawWorld", VPROF_BUDGETGROUP_WORLD_RENDERING );
 	if( !r_drawopaqueworld.GetBool() )
@@ -4058,6 +4071,7 @@ static void DrawOpaqueRenderables_Range( CClientRenderablesList::CEntry *pEntiti
 
 void CRendering3dView::DrawOpaqueRenderables( ERenderDepthMode DepthMode )
 {
+	CTF2BenchStageScope _tbOpaque( TF2BENCH_STAGE_DRAW_OPAQUE );
 	VPROF_BUDGET("CViewRender::DrawOpaqueRenderables", "DrawOpaqueRenderables" );
 
 	if( !r_drawopaquerenderables.GetBool() )
@@ -4464,6 +4478,7 @@ void CRendering3dView::DrawNoZBufferTranslucentRenderables( void )
 //-----------------------------------------------------------------------------
 void CRendering3dView::DrawTranslucentRenderables( bool bInSkybox, bool bShadowDepth )
 {
+	CTF2BenchStageScope _tbTranslucent( TF2BENCH_STAGE_DRAW_TRANSLUCENT );
 	const ClientWorldListInfo_t& info = *m_pWorldListInfo;
 
 #ifdef PORTAL //if we're in the portal mod, we need to make a detour so we can render portal views using stencil areas

@@ -272,6 +272,11 @@ RecvProp RecvPropDataTable(
 	ret.m_pVarName = pVarName;
 	ret.SetOffset( offset );
 	ret.m_RecvType = DPT_DataTable;
+	// Retail TF2 engine.so checks bit (1<<17) on collapsible zero-offset static DataTable RecvProps.
+	if ( varProxy == DataTableRecvProxy_StaticDataTable && offset == 0 )
+	{
+		flags |= (1 << 17);
+	}
 	ret.m_Flags = flags;
 	ret.SetDataTableProxyFn( varProxy );
 	ret.SetDataTable( pTable );

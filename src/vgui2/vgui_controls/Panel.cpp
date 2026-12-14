@@ -7,6 +7,8 @@
 
 
 #include <stdio.h>
+#include <stdint.h>
+#include <time.h>
 #include <assert.h>
 #include <utlvector.h>
 #include <vstdlib/IKeyValuesSystem.h>
@@ -43,6 +45,17 @@
 #include "tier0/minidump.h"
 
 #include "tier0/vprof.h"
+
+typedef void ( *TF2BenchHudPaintRecordFn )( const char *pszParent, const char *pszPanel, uint64_t nSelfNs );
+bool g_bTf2benchHudHookActive = false;
+TF2BenchHudPaintRecordFn g_pfnTf2benchHudRecord = NULL;
+
+static inline uint64_t TF2Bench_PanelNowNs()
+{
+	struct timespec ts;
+	clock_gettime( CLOCK_MONOTONIC, &ts );
+	return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -1180,32 +1193,60 @@ void Panel::PaintTraverse( bool repaint, bool allowForce )
 	surface()->DrawSetAlphaMultiplier( newAlphaMultiplier );
 
 	bool bBorderPaintFirst = _border ? _border->PaintFirst() : false;
+	const bool bProfileSelf = g_bTf2benchHudHookActive && repaint && g_pfnTf2benchHudRecord != NULL;
+	uint64_t nSelfNs = 0;
 
-	// draw the border first if requested to
-	if ( bBorderPaintFirst && repaint && _flags.IsFlagSet( PAINT_BORDER_ENABLED ) && ( _border != null ) )
+	if ( bProfileSelf )
 	{
-		// Paint the border over the background with no inset
-		surface()->PushMakeCurrent( vpanel, false );
-		PaintBorder();
-		surface()->PopMakeCurrent( vpanel );
-	}
-
-	if ( repaint )
-	{
-		// draw the background with no inset
+		uint64_t t0 = TF2Bench_PanelNowNs();
+		if ( bBorderPaintFirst && _flags.IsFlagSet( PAINT_BORDER_ENABLED ) && ( _border != null ) )
+		{
+			surface()->PushMakeCurrent( vpanel, false );
+			PaintBorder();
+			surface()->PopMakeCurrent( vpanel );
+		}
 		if ( _flags.IsFlagSet( PAINT_BACKGROUND_ENABLED ) )
 		{
 			surface()->PushMakeCurrent( vpanel, false );
 			PaintBackground();
 			surface()->PopMakeCurrent( vpanel );
 		}
-
-		// draw the front of the panel with the inset
 		if ( _flags.IsFlagSet( PAINT_ENABLED ) )
 		{
 			surface()->PushMakeCurrent( vpanel, true );
 			Paint();
 			surface()->PopMakeCurrent( vpanel );
+		}
+		nSelfNs += TF2Bench_PanelNowNs() - t0;
+	}
+	else
+	{
+		// draw the border first if requested to
+		if ( bBorderPaintFirst && repaint && _flags.IsFlagSet( PAINT_BORDER_ENABLED ) && ( _border != null ) )
+		{
+			// Paint the border over the background with no inset
+			surface()->PushMakeCurrent( vpanel, false );
+			PaintBorder();
+			surface()->PopMakeCurrent( vpanel );
+		}
+
+		if ( repaint )
+		{
+			// draw the background with no inset
+			if ( _flags.IsFlagSet( PAINT_BACKGROUND_ENABLED ) )
+			{
+				surface()->PushMakeCurrent( vpanel, false );
+				PaintBackground();
+				surface()->PopMakeCurrent( vpanel );
+			}
+
+			// draw the front of the panel with the inset
+			if ( _flags.IsFlagSet( PAINT_ENABLED ) )
+			{
+				surface()->PushMakeCurrent( vpanel, true );
+				Paint();
+				surface()->PopMakeCurrent( vpanel );
+			}
 		}
 	}
 
@@ -1242,10 +1283,21 @@ void Panel::PaintTraverse( bool repaint, bool allowForce )
 	{
 		if ( !bBorderPaintFirst && _flags.IsFlagSet( PAINT_BORDER_ENABLED ) && ( _border != null ) )
 		{
+			uint64_t tBorder = bProfileSelf ? TF2Bench_PanelNowNs() : 0;
 			// Paint the border over the background with no inset
 			surface()->PushMakeCurrent( vpanel, false );
 			PaintBorder();
 			surface()->PopMakeCurrent( vpanel );
+			if ( bProfileSelf )
+			{
+				nSelfNs += TF2Bench_PanelNowNs() - tBorder;
+			}
+		}
+
+		if ( bProfileSelf )
+		{
+			Panel *pParent = GetParent();
+			g_pfnTf2benchHudRecord( pParent ? pParent->GetName() : NULL, GetName(), nSelfNs );
 		}
 
 #ifdef _DEBUG
